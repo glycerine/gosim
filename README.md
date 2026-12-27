@@ -23,10 +23,17 @@ or links; TCP works, but not UDP; IP addresses work, but not hostnames. The API
 can and will change. Now that those warnings are out of the way, please take a
 look at what gosim can do.
 
-# Latest updates: go1.26, but without race detector 
+# Go versions
 
-jea: used CC to update to g1.26. The race detector is
-not fully happy but still useful without that.
+This fork targets Go 1.26 and 1.27. Gosim translates source from the active
+Go standard library. After upgrading Go, rebuild the CLI from the repository
+root and check that the example prints `Are we in the Matrix? true`.
+
+```sh
+go install ./cmd/gosim
+cd examples
+gosim test -v -run TestGosim
+```
 
 # Using Gosim
 

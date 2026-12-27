@@ -95,15 +95,10 @@ func (t *packageTranslator) rewriteIdentImpl(ident *dst.Ident) {
 		return
 	}
 
-	pkg := replacement.Pkg
+	pkg := t.replacedPkgs[replacement.Pkg]
 	if pkg == "" {
-		panic(replacement.Pkg + " " + replacement.Selector)
+		panic("missing translated package for " + replacement.Pkg + "." + replacement.Selector)
 	}
-	// XXX
-	// pkg = t.replacedPkgs[pkg]
-	// if pkg == "" {
-	// panic(replacement.Pkg + " " + replacement.Selector)
-	// }
 
 	ident.Name = replacement.Selector
 	ident.Path = pkg

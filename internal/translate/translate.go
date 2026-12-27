@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"go/version"
 	"log"
 	"log/slog"
 	"maps"
@@ -329,11 +330,22 @@ func translatePackage(args *translatePackageArgs) *TranslatePackageResult {
 	}
 
 	// translate package files
-	for _, dstFile := range dstFiles {
+	for i, dstFile := range dstFiles {
 		filePath := dstFilePaths[dstFile]
 		file, err := translator.translateFile(dstFile)
 		if err != nil {
 			log.Fatal("translate", filePath, err)
+		}
+		// Translation strips the original build constraints. Keep the language
+		// version for version-gated files and the standard library, which can
+		// use newer syntax than the user's go.mod (e.g. Go 1.27 internal/poll).
+		lang := pkgFiles[i].GoVersion
+		if args.pkg.Module == nil {
+			lang = version.Lang(args.pkg.Types.GoVersion())
+		}
+		// Older tags would disable range-over-func in translated map loops.
+		if version.Compare(lang, "go1.23") >= 0 {
+			file.Decs.Start.Prepend("//go:build "+lang, "\n")
 		}
 		bytes, err := dstFileToBytes(file, args.packageNames, nil, "main")
 		if err != nil {
@@ -496,8 +508,11 @@ func (t *packageTranslator) markSyncFuncsNorace(c *dstutil.Cursor) {
 		return
 	}
 
-	if t.pkgPath == "sync" {
-		// XXX: jank mark all funcs norace in "sync" package
+	// Match cmd/internal/objabi's noRaceFuncPkgs. The compiler no longer
+	// recognizes these packages after translation. They use explicit race
+	// annotations and atomic operations to model synchronization.
+	switch t.pkgPath {
+	case "sync", "internal/sync", "sync/atomic":
 		decl.Decs.Start = append(decl.Decs.Start, "//go:norace")
 	}
 }

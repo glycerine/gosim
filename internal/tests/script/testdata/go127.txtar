@@ -1,0 +1,31 @@
+# A Go 1.26 module can use Go 1.27 syntax in version-constrained files.
+[!go1.27] skip
+exec gosim test -v -run TestGosim .
+stdout 'PASS: TestGosim'
+
+-- simple_test.go --
+//go:build go1.27 && sim
+
+package example_test
+
+import (
+	"encoding/json"
+	"sync"
+	"testing"
+
+	"github.com/glycerine/gosim"
+)
+
+func TestGosim(t *testing.T) {
+	if !gosim.IsSim() {
+		t.Fatal("expected simulation")
+	}
+	type Fields struct{ Count int }
+	type Message struct{ Fields }
+	pool := sync.Pool{New: func() any { return &Message{Count: 42} }}
+	msg := pool.Get().(*Message)
+	defer pool.Put(msg)
+	if data, err := json.Marshal(msg); err != nil || string(data) != `{"Count":42}` {
+		t.Fatalf("json.Marshal = %s, %v", data, err)
+	}
+}

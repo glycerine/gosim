@@ -153,6 +153,9 @@ var skippedPackagesGo123 = map[string]bool{
 	// gosimruntime.Map[K,V] everywhere, translated code never calls into this
 	// package directly anyway.
 	"internal/runtime/maps": true,
+	// Go 1.27 sync.Pool uses two runtime atomics. Redirect those selectors
+	// below instead of translating the runtime's assembly and intrinsics.
+	"internal/runtime/atomic": true,
 	// hash/maphash is NOT skipped — it must be translated so its
 	// runtime_rand linkname gets hooked to gosim's deterministic RNG.
 	// The internal/runtime/maps import (used only for maps.Use64BitHash)
@@ -253,12 +256,15 @@ var keepAsmPackagesGo123 = map[string]bool{
 
 var PublicExportHacks = map[string][]string{
 	"encoding/binary":                  {"littleEndian", "bigEndian"},
+	"encoding/json/jsontext":           {"export"},
 	"internal/poll":                    {"errNetClosing"},
 	"github.com/golang/protobuf/proto": {"enumsByName"},
 }
 
-// XXX: replace the package instead
 var replacements = map[packageSelector]packageSelector{
+	{Pkg: "internal/runtime/atomic", Selector: "LoadAcquintptr"}:  {Pkg: "sync/atomic", Selector: "LoadUintptr"},
+	{Pkg: "internal/runtime/atomic", Selector: "StoreReluintptr"}: {Pkg: "sync/atomic", Selector: "StoreUintptr"},
+
 	{Pkg: "runtime", Selector: "SetFinalizer"}: {Pkg: gosimruntimePackage, Selector: "SetFinalizer"},
 	{Pkg: "runtime", Selector: "GOOS"}:         {Pkg: gosimruntimePackage, Selector: "GOOS"},
 	{Pkg: "runtime", Selector: "Gosched"}:      {Pkg: gosimruntimePackage, Selector: "Yield"},
@@ -293,7 +299,7 @@ const (
 	loadDepGraph = packages.NeedName | packages.NeedFiles | packages.NeedModule | packages.NeedImports | packages.NeedDeps
 	// loadSyntaxAndTypes relatively slowly loads detailed types and syntax information
 	loadSyntaxAndTypes = packages.NeedSyntax | packages.NeedName | packages.NeedTypes |
-		packages.NeedTypesInfo | packages.NeedFiles | packages.NeedImports
+		packages.NeedTypesInfo | packages.NeedFiles | packages.NeedImports | packages.NeedModule
 )
 
 func loadPackages(patterns []string, b gosimtool.BuildConfig, mode packages.LoadMode, tests bool) ([]*packages.Package, error) {
